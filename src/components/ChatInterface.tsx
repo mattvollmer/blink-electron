@@ -3,6 +3,7 @@ import { Client } from "blink/client";
 import { BlinkProject, useProjectStore } from "../store/projectStore";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
+import { toast } from "sonner";
 import {
   Send,
   ChevronRight,
@@ -10,9 +11,16 @@ import {
   Copy,
   Square,
   Play,
+  Info,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "./ui/tooltip";
 
 interface ChatInterfaceProps {
   project: BlinkProject;
@@ -59,17 +67,42 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ project }) => {
   const isMac =
     typeof navigator !== "undefined" &&
     navigator.platform.toLowerCase().includes("mac");
+  const mode = project.mode ?? "run";
+  const toggleMode = () => {
+    const { updateProject } = useProjectStore.getState();
+    console.log(
+      `[Mode Toggle] Switching from ${mode} to ${mode === "run" ? "edit" : "run"}`,
+    );
+    const newMode = mode === "run" ? "edit" : "run";
+    // Add a system message to indicate mode change
+    const modeChangeMessage = {
+      id: `${Date.now()}-mode-change`,
+      role: "assistant",
+      content: `*Switched to ${newMode === "edit" ? "Edit" : "Run"} mode*${newMode === "edit" ? " - I'm now a development assistant helping you build and modify your agent." : " - I'm now your agent responding to requests."}`,
+      createdAt: new Date(),
+      metadata: { mode: newMode, isSystemMessage: true },
+    };
+    addProjectMessage(project.id, modeChangeMessage);
+    updateProject(project.id, { mode: mode === "run" ? "edit" : "run" });
+    toast.info(`Switched to ${newMode === "edit" ? "Edit" : "Run"} mode`, {
+      description:
+        newMode === "edit"
+          ? "AI will help you build and modify your agent code"
+          : "Chat with your agent to see how it behaves",
+    });
+  };
 
   useEffect(() => {
-    if (project.status === "running") {
-      const blinkClient = new Client({
-        baseUrl: `http://localhost:${project.port}`,
-      });
-      setClient(blinkClient);
-    } else {
-      setClient(null);
-    }
-  }, [project.status, project.port]);
+    const targetPort =
+      mode === "edit" && project.editPort ? project.editPort : project.port;
+    console.log(
+      `[Client Init] Mode: ${mode}, Using port: ${targetPort}, editPort: ${project.editPort}, runPort: ${project.port}`,
+    );
+    const blinkClient = new Client({
+      baseUrl: `http://127.0.0.1:${targetPort}`,
+    });
+    setClient(blinkClient);
+  }, [project.status, project.port, project.editPort, mode]);
 
   // Handle app-level stop-streams (fired before Cmd/Ctrl+R clears chat)
   useEffect(() => {
@@ -108,13 +141,18 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ project }) => {
   };
 
   const handleSend = async () => {
-    if (!input.trim() || !client || project.status !== "running") return;
+    if (!input.trim() || !client) return;
 
+    console.log(
+      `[handleSend] Mode: ${mode}, Client baseUrl: ${client.baseUrl}`,
+    );
+    const userMessageContent = input.trim();
     const userMessage: BlinkProject["messages"][0] = {
       id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       role: "user",
-      content: input,
+      content: userMessageContent,
       createdAt: new Date(),
+      metadata: { mode }, // Store which mode this message was sent in
     };
 
     addProjectMessage(project.id, userMessage);
@@ -128,21 +166,25 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ project }) => {
 
     try {
       // Convert messages to the format expected by Blink runtime
-      const formattedMessages = [...(project.messages || []), userMessage].map(
-        (msg: any) => ({
-          role: msg.role,
-          parts: msg.parts ?? [
-            {
-              type: "text",
-              text: msg.content,
-            },
-          ],
-        }),
-      );
+      const formattedMessages = messages.concat([userMessage]).map((msg) => ({
+        id: msg.id,
+        role: msg.role,
+        parts: [
+          {
+            type: "text" as const,
+            text: msg.content,
+          },
+        ],
+      }));
 
       // Use fetch directly to the agent endpoint
+      const targetPort =
+        mode === "edit" && project.editPort ? project.editPort : project.port;
+      console.log(
+        `[handleSend] Fetching from port ${targetPort} (mode: ${mode})`,
+      );
       const response = await fetch(
-        `http://localhost:${project.port}/_agent/chat`,
+        `http://localhost:${targetPort}/_agent/chat`,
         {
           method: "POST",
           headers: {
@@ -420,7 +462,10 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ project }) => {
                     project.port,
                   );
                   if (result.success) {
-                    updateProject(project.id, { status: "running" });
+                    updateProject(project.id, {
+                      status: "running",
+                      editPort: result.editPort,
+                    });
                   } else {
                     updateProject(project.id, { status: "error" });
                   }
@@ -470,6 +515,19 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ project }) => {
                   message.role === "user" ? "items-end" : "items-start"
                 }`}
               >
+                {message.metadata?.mode && (
+                  <span
+                    className={`text-[10px] mb-1 px-2 py-0.5 rounded ${
+                      message.metadata.mode === "edit"
+                        ? "bg-yellow-500/20 text-yellow-600 dark:text-yellow-400"
+                        : "bg-blue-500/20 text-blue-600 dark:text-blue-400"
+                    }`}
+                  >
+                    {message.metadata.mode === "edit"
+                      ? "Edit Mode"
+                      : "Run Mode"}
+                  </span>
+                )}
                 <div
                   className={`max-w-[75%] rounded-lg p-3 ${
                     message.role === "user"
@@ -597,10 +655,42 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ project }) => {
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="Type your message..."
+              className={
+                mode === "edit"
+                  ? "border-yellow-500 focus-visible:ring-yellow-500"
+                  : undefined
+              }
             />
-            <div className="mt-2 flex justify-end">
-              <div className="text-xs text-muted-foreground">
-                {isMac ? "Cmd" : "Ctrl"}+R: Clears chat
+            <div className="mt-2 flex items-center justify-between text-xs">
+              <TooltipProvider>
+                <Tooltip delayDuration={200}>
+                  <TooltipTrigger asChild>
+                    <div
+                      className={
+                        mode === "edit"
+                          ? "text-yellow-500 flex items-center gap-1"
+                          : "text-muted-foreground flex items-center gap-1"
+                      }
+                    >
+                      Mode: {mode === "run" ? "Run" : "Edit"}
+                      <Info className="w-3 h-3" />
+                    </div>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" align="start">
+                    {mode === "run" ? (
+                      <p>Chat with your agent to see how it behaves</p>
+                    ) : (
+                      <p>AI helps you build and modify your agent code</p>
+                    )}
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+              <div className="text-muted-foreground flex gap-3">
+                <span>
+                  {isMac ? "Cmd" : "Ctrl"}+E: Switch to{" "}
+                  {mode === "run" ? "Edit" : "Run"}
+                </span>
+                <span>{isMac ? "Cmd" : "Ctrl"}+R: Clears chat</span>
               </div>
             </div>
           </div>

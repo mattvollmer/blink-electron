@@ -97,7 +97,8 @@ ipcMain.handle(
   async (_event, projectId: string, projectPath: string, port: number) => {
     try {
       await blinkProcessManager.startProject(projectId, projectPath, port);
-      return { success: true };
+      const info = blinkProcessManager.getProjectInfo(projectId);
+      return { success: true, editPort: info?.editPort };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       return { success: false, error: message };
@@ -455,7 +456,14 @@ ipcMain.handle("rebuild-project", async (_event, projectId: string) => {
     );
     console.log("[rebuild-project] Project started successfully");
 
-    return { success: true };
+    // Wait a moment for edit agent to initialize
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    // Get the new project info (including new editPort)
+    const newProjectInfo = blinkProcessManager.getProjectInfo(projectId);
+    console.log("[rebuild-project] New project info:", newProjectInfo);
+
+    return { success: true, editPort: newProjectInfo?.editPort };
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
     console.error("[rebuild-project] Error:", error);
@@ -491,6 +499,11 @@ ipcMain.handle(
     }
   },
 );
+
+ipcMain.handle("get-project-info", async (_event, projectId: string) => {
+  const info = blinkProcessManager.getProjectInfo(projectId);
+  return info;
+});
 
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.

@@ -14,29 +14,46 @@ export const App: React.FC = () => {
       const state = useProjectStore.getState();
       const id = state.currentProjectId;
       if (id) {
+        // Clear messages
         state.setProjectMessages(id, []);
-        toast.success("Chat context cleared", {
-          duration: 2000,
+
+        // Rebuild the project
+        window.electronAPI.rebuildProject(id).then((result) => {
+          if (result.success && result.editPort !== undefined) {
+            // Update editPort in store after rebuild
+            state.updateProject(id, { editPort: result.editPort });
+            console.log(
+              `[App] Updated editPort after rebuild: ${result.editPort}`,
+            );
+          }
+          toast.success("Chat context cleared");
         });
       }
     });
     return unsubscribe;
   }, []);
 
-  // Add useEffect to handle 'app:stop-streams'
+  // Handle global Ctrl/Cmd+E to toggle mode
   useEffect(() => {
-    const unsubscribe = window.electronAPI.onStopStreams(async () => {
-      const state = useProjectStore.getState();
-      const id = state.currentProjectId;
-      if (id) {
-        try {
-          await window.electronAPI.rebuildProject(id);
-        } catch (e) {
-          // ignore
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && (e.key === "e" || e.key === "E")) {
+        e.preventDefault();
+        const state = useProjectStore.getState();
+        const id = state.currentProjectId;
+        if (id) {
+          const project = state.projects.find((p) => p.id === id);
+          if (project) {
+            const newMode = project.mode === "edit" ? "run" : "edit";
+            console.log(
+              `[Global Mode Toggle] ProjectId: ${id}, Current: ${project.mode ?? "run"}, New: ${newMode}`,
+            );
+            state.updateProject(id, { mode: newMode });
+          }
         }
       }
-    });
-    return unsubscribe;
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
   return (
