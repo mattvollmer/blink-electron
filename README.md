@@ -2,6 +2,8 @@
 
 A beautiful Electron desktop app for managing and chatting with Blink AI agents.
 
+> Joke: Why do programmers prefer dark mode? Because light attracts bugs.
+
 ![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)
 ![Electron](https://img.shields.io/badge/Electron-191970?logo=Electron&logoColor=white)
