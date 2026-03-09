@@ -1,5 +1,14 @@
 # Blink Desktop
 
+```text
+ ____  _ _       _      ____            _    _              
+| __ )| (_)_ __ | | __ |  _ \  ___  ___| | _| |_ ___  _ __  
+|  _ \| | | '_ \| |/ / | | | |/ _ \/ __| |/ / __/ _ \| '_ \ 
+| |_) | | | | | |   <  | |_| |  __/\__ \   <| || (_) | |_) |
+|____/|_|_|_| |_|_|\_\ |____/ \___||___/_|\_\\__\___/| .__/ 
+                                                      |_|    
+```
+
 A beautiful Electron desktop app for managing and chatting with Blink AI agents.
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?logo=typescript&logoColor=white)
